@@ -1,0 +1,21 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" rx="12" fill="url(#ksGradient)" />
+  <circle cx="24" cy="9" r="2" fill="#FDE68A" />
+  <path d="M24 13L29 18L24 23L19 18Z" fill="#FDE68A" stroke="#FFFFFF" stroke-width="1.2" stroke-linejoin="round" />
+  <circle cx="24" cy="18" r="1.5" fill="#B85C38" />
+  <line x1="19" y1="18" x2="19" y2="31" stroke="#FDE68A" stroke-width="1" stroke-dasharray="1.5 1.5" opacity="0.85" />
+  <line x1="24" y1="23" x2="24" y2="31" stroke="#FFFFFF" stroke-width="1.2" />
+  <line x1="29" y1="18" x2="29" y2="31" stroke="#FDE68A" stroke-width="1" stroke-dasharray="1.5 1.5" opacity="0.85" />
+  <path d="M9 32C14 21 34 21 39 32" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M8 33.5H40" stroke="#FDE68A" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M11 33.5V38.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+  <path d="M37 33.5V38.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+  <path d="M13 41.5C18 39.5 30 43.5 35 41.5" stroke="#FDE68A" stroke-width="1.2" stroke-linecap="round" opacity="0.8" />
+  <defs>
+    <linearGradient id="ksGradient" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B85C38" />
+      <stop offset="0.65" stop-color="#9C3B19" />
+      <stop offset="1" stop-color="#7E2D12" />
+    </linearGradient>
+  </defs>
+</svg>
