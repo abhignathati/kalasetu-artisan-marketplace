@@ -53,6 +53,11 @@ function NavigationBar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isHomePage = location.pathname === '/';
 
+  // Admin routes render their own dedicated AdminLayout sidebar & header
+  if (location.pathname.startsWith('/admin')) {
+    return null;
+  }
+
   const handleLogout = async () => {
     setMobileMenuOpen(false);
     await logout();
@@ -694,8 +699,8 @@ function AppFooter() {
   const { t } = useLanguage();
   const location = useLocation();
 
-  // Suppress duplicate footer on landing page, which has its own rich 6-column Indian artisan marketplace footer
-  if (location.pathname === '/') {
+  // Suppress duplicate footer on landing page and dedicated Admin routes
+  if (location.pathname === '/' || location.pathname.startsWith('/admin')) {
     return null;
   }
 

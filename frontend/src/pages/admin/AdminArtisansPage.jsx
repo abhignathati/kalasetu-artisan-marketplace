@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   Search,
@@ -19,6 +20,8 @@ import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminArtisansPage = () => {
   const { t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialVerification = searchParams.get('verification_status') || 'all';
 
   const [artisans, setArtisans] = useState([]);
   const [total, setTotal] = useState(0);
@@ -30,7 +33,7 @@ export const AdminArtisansPage = () => {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [verificationFilter, setVerificationFilter] = useState('all');
+  const [verificationFilter, setVerificationFilter] = useState(initialVerification);
   const [stateFilter, setStateFilter] = useState('');
 
   // Modals
@@ -40,6 +43,14 @@ export const AdminArtisansPage = () => {
   const [newVerificationStatus, setNewVerificationStatus] = useState('verified');
   const [moderationNotes, setModerationNotes] = useState('');
   const [actionInProgress, setActionInProgress] = useState(false);
+
+  useEffect(() => {
+    const paramVal = searchParams.get('verification_status') || 'all';
+    if (paramVal !== verificationFilter) {
+      setVerificationFilter(paramVal);
+      setPage(1);
+    }
+  }, [searchParams]);
 
   const fetchArtisans = async () => {
     try {
@@ -57,7 +68,7 @@ export const AdminArtisansPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load artisans.');
+      setError(err?.message || err?.data?.message || 'Failed to load artisans.');
     } finally {
       setLoading(false);
     }
@@ -79,7 +90,7 @@ export const AdminArtisansPage = () => {
       const res = await getAdminArtisanDetails(artisanId);
       setSelectedArtisan(res.artisan);
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to load artisan profile details.');
+      setError(err?.message || err?.data?.message || 'Failed to load artisan profile details.');
     } finally {
       setDetailsLoading(false);
     }
@@ -98,7 +109,8 @@ export const AdminArtisansPage = () => {
       setModerationNotes('');
       fetchArtisans();
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to update verification status.');
+      setError(err?.message || err?.data?.message || 'Failed to update verification status.');
+      setVerifyModalArtisan(null);
     } finally {
       setActionInProgress(false);
     }
@@ -167,6 +179,11 @@ export const AdminArtisansPage = () => {
               onClick={() => {
                 setVerificationFilter(st.val);
                 setPage(1);
+                if (st.val === 'all') {
+                  setSearchParams({});
+                } else {
+                  setSearchParams({ verification_status: st.val });
+                }
               }}
               className={`px-2.5 py-1 rounded font-medium ${
                 verificationFilter === st.val

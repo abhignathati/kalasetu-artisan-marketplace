@@ -28,7 +28,7 @@ export const AdminAnalyticsPage = () => {
       const res = await getAdminAnalytics(timeframe);
       setAnalytics(res.analytics);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load analytics.');
+      setError(err?.message || err?.data?.message || 'Failed to load analytics.');
     } finally {
       setLoading(false);
     }
@@ -71,13 +71,36 @@ export const AdminAnalyticsPage = () => {
           </p>
         </div>
 
-        <button
-          onClick={fetchAnalytics}
-          className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 text-[#1B365D] rounded-lg border border-amber-200 text-xs font-semibold hover:bg-amber-100 transition-colors w-fit"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>{t('refresh')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center space-x-1 bg-gray-50 p-1 rounded-lg border border-gray-200 text-xs">
+            {[
+              { val: 'all', label: 'All Time' },
+              { val: '7d', label: '7 Days' },
+              { val: '30d', label: '30 Days' },
+              { val: '90d', label: '90 Days' },
+            ].map((tf) => (
+              <button
+                key={tf.val}
+                onClick={() => setTimeframe(tf.val)}
+                className={`px-2.5 py-1 rounded font-medium ${
+                  timeframe === tf.val
+                    ? 'bg-[#1B365D] text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={fetchAnalytics}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-50 text-[#1B365D] rounded-lg border border-amber-200 text-xs font-semibold hover:bg-amber-100 transition-colors w-fit"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{t('refresh')}</span>
+          </button>
+        </div>
       </div>
 
       {error && (

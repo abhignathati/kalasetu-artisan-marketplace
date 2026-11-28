@@ -56,7 +56,7 @@ export const AdminUsersPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load users directory.');
+      setError(err?.message || err?.data?.message || 'Failed to load users directory.');
     } finally {
       setLoading(false);
     }
@@ -78,7 +78,7 @@ export const AdminUsersPage = () => {
       const res = await getAdminUserDetails(userId);
       setSelectedUser(res.user);
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to load user details.');
+      setError(err?.message || err?.data?.message || 'Failed to load user details.');
     } finally {
       setDetailsLoading(false);
     }
@@ -94,7 +94,8 @@ export const AdminUsersPage = () => {
       setStatusNotes('');
       fetchUsers();
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to update user status.');
+      setError(err?.message || err?.data?.message || 'Failed to update user status.');
+      setStatusModalUser(null);
     } finally {
       setActionInProgress(false);
     }
@@ -226,6 +227,8 @@ export const AdminUsersPage = () => {
               <tbody className="divide-y divide-gray-100">
                 {users.map((u) => {
                   const isCurrentAdmin = String(u.id) === String(currentAdmin?.id);
+                  const isAdminDeactivationBlocked = u.role === 'admin' && u.is_active;
+                  const isStatusToggleDisabled = isCurrentAdmin || isAdminDeactivationBlocked;
                   return (
                     <tr key={u.id} className="hover:bg-amber-50/20 transition-colors">
                       <td className="px-4 py-3">
@@ -256,9 +259,9 @@ export const AdminUsersPage = () => {
 
                         <button
                           onClick={() => setStatusModalUser(u)}
-                          disabled={isCurrentAdmin}
+                          disabled={isStatusToggleDisabled}
                           className={`p-1.5 rounded transition-colors ${
-                            isCurrentAdmin
+                            isStatusToggleDisabled
                               ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                               : u.is_active
                               ? 'bg-red-50 text-red-600 hover:bg-red-100'
@@ -267,6 +270,8 @@ export const AdminUsersPage = () => {
                           title={
                             isCurrentAdmin
                               ? t('adminSelfDeactivateWarning')
+                              : isAdminDeactivationBlocked
+                              ? 'Administrator accounts cannot be deactivated here.'
                               : u.is_active
                               ? 'Deactivate User'
                               : 'Activate User'

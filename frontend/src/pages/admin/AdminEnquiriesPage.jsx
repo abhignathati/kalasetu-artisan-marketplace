@@ -48,7 +48,7 @@ export const AdminEnquiriesPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load inquiries.');
+      setError(err?.message || err?.data?.message || 'Failed to load inquiries.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +70,7 @@ export const AdminEnquiriesPage = () => {
       const res = await getAdminEnquiryDetails(enquiryId);
       setSelectedEnquiry(res.enquiry);
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to load inquiry details.');
+      setError(err?.message || err?.data?.message || 'Failed to load inquiry details.');
     } finally {
       setDetailsLoading(false);
     }
@@ -126,12 +126,14 @@ export const AdminEnquiriesPage = () => {
           <span>Status Filter:</span>
         </span>
 
-        <div className="flex items-center space-x-1 bg-gray-50 p-1 rounded-lg border border-gray-200">
+        <div className="flex items-center space-x-1 bg-gray-50 p-1 rounded-lg border border-gray-200 flex-wrap">
           {[
             { val: 'all', label: 'All Inquiries' },
-            { val: 'new', label: 'New / Open' },
+            { val: 'pending', label: 'Pending / Open' },
             { val: 'responded', label: 'Responded' },
             { val: 'in_discussion', label: 'In Discussion' },
+            { val: 'accepted', label: 'Accepted' },
+            { val: 'rejected', label: 'Rejected' },
             { val: 'closed', label: 'Closed' },
           ].map((st) => (
             <button

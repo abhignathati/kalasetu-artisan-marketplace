@@ -6,6 +6,7 @@ platform analytics, and audit logging.
 import uuid
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import func, or_, desc
+from sqlalchemy.orm import aliased
 from extensions import db
 from app.models.user import User
 from app.models.artisan_profile import ArtisanProfile
@@ -17,6 +18,23 @@ from app.models.admin_audit_log import AdminAuditLog
 
 class AdminService:
     """Core administrative business operations."""
+
+    OPEN_ENQUIRY_STATUSES = ('open', 'pending', 'new', 'in_discussion')
+    RESOLVED_ENQUIRY_STATUSES = ('responded', 'accepted', 'rejected', 'closed', 'resolved', 'replied')
+
+    @staticmethod
+    def _parse_pagination(params: dict, default_per_page: int = 20, max_per_page: int = 100) -> tuple[int, int]:
+        """Safely parses page and per_page query parameters without raising ValueError."""
+        params = params or {}
+        try:
+            page = max(1, int(params.get('page', 1)))
+        except (ValueError, TypeError):
+            page = 1
+        try:
+            per_page = min(max_per_page, max(1, int(params.get('per_page', default_per_page))))
+        except (ValueError, TypeError):
+            per_page = default_per_page
+        return page, per_page
 
     @staticmethod
     def log_action(admin_id, action_type: str, target_entity_type: str, target_entity_id=None, description: str = '', metadata: dict = None):
@@ -79,8 +97,12 @@ class AdminService:
 
         # 5. Enquiry counts
         total_enquiries = BuyerEnquiry.query.count()
-        open_enquiries = BuyerEnquiry.query.filter(BuyerEnquiry.status.in_(['open', 'pending', 'new'])).count()
-        resolved_enquiries = BuyerEnquiry.query.filter(BuyerEnquiry.status.in_(['resolved', 'closed', 'replied'])).count()
+        open_enquiries = BuyerEnquiry.query.filter(
+            BuyerEnquiry.status.in_(AdminService.OPEN_ENQUIRY_STATUSES)
+        ).count()
+        resolved_enquiries = BuyerEnquiry.query.filter(
+            BuyerEnquiry.status.in_(AdminService.RESOLVED_ENQUIRY_STATUSES)
+        ).count()
 
         return {
             'users': {
@@ -191,8 +213,7 @@ class AdminService:
     @staticmethod
     def get_users(params: dict) -> dict:
         """Lists users with filtering by search, role, active status, and pagination."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
         role = params.get('role')
         status = params.get('is_active')
         search = params.get('search', '').strip()
@@ -269,6 +290,13 @@ class AdminService:
         if not user:
             return {'status': 'error', 'message': 'User not found.'}, 404
 
+        if user.role == 'admin' and not bool(is_active):
+            return {
+                'status': 'error',
+                'error': 'Forbidden',
+                'message': 'Administrator accounts cannot be deactivated through user moderation.'
+            }, 403
+
         previous_status = user.is_active
         user.is_active = bool(is_active)
         db.session.commit()
@@ -293,8 +321,7 @@ class AdminService:
     @staticmethod
     def get_artisans(params: dict) -> dict:
         """Lists artisans with filtering by craft category, state, verification status, and search."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
         state = params.get('state')
         category = params.get('category')
         verification = params.get('verification_status')
@@ -434,8 +461,7 @@ class AdminService:
     @staticmethod
     def get_products(params: dict) -> dict:
         """Lists products for administrative moderation with filters and pagination."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
         status = params.get('status')
         category_id = params.get('category_id')
         artisan_id = params.get('artisan_id')
@@ -553,8 +579,7 @@ class AdminService:
     @staticmethod
     def get_orders(params: dict) -> dict:
         """Lists platform orders for monitoring with filtering and pagination."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
         status = params.get('status')
         date_from = params.get('date_from')
         date_to = params.get('date_to')
@@ -669,23 +694,35 @@ class AdminService:
     @staticmethod
     def get_enquiries(params: dict) -> dict:
         """Lists buyer enquiries for administrative oversight without exposing private conversation text."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
-        status = params.get('status')
-        search = params.get('search', '').strip()
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
+        status = (params.get('status') or '').strip().lower()
+        search = (params.get('search') or '').strip()
 
         query = BuyerEnquiry.query
 
         if status and status != 'all':
-            query = query.filter(BuyerEnquiry.status == status)
+            if status in ('pending', 'new'):
+                query = query.filter(BuyerEnquiry.status.in_(['pending', 'new']))
+            else:
+                query = query.filter(BuyerEnquiry.status == status)
 
         if search:
             search_pat = f"%{search}%"
-            query = query.join(BuyerEnquiry.buyer).join(BuyerEnquiry.artisan).filter(
-                or_(
-                    BuyerEnquiry.subject.ilike(search_pat),
-                    User.full_name.ilike(search_pat),
-                    User.email.ilike(search_pat)
+            buyer_user = aliased(User)
+            artisan_user = aliased(User)
+            query = (
+                query.outerjoin(buyer_user, BuyerEnquiry.buyer_id == buyer_user.id)
+                .outerjoin(artisan_user, BuyerEnquiry.artisan_id == artisan_user.id)
+                .filter(
+                    or_(
+                        BuyerEnquiry.subject.ilike(search_pat),
+                        BuyerEnquiry.buyer_name.ilike(search_pat),
+                        BuyerEnquiry.buyer_email.ilike(search_pat),
+                        buyer_user.full_name.ilike(search_pat),
+                        buyer_user.email.ilike(search_pat),
+                        artisan_user.full_name.ilike(search_pat),
+                        artisan_user.email.ilike(search_pat),
+                    )
                 )
             )
 
@@ -728,46 +765,72 @@ class AdminService:
 
     @staticmethod
     def get_platform_analytics(timeframe: str = 'all') -> dict:
-        """Computes comprehensive aggregated platform metrics and trends."""
+        """Computes comprehensive aggregated platform metrics and trends with optional timeframe filter."""
+        normalized_tf = (timeframe or 'all').strip().lower()
+        days_map = {
+            '7d': 7,
+            'week': 7,
+            '30d': 30,
+            'month': 30,
+            '90d': 90,
+            'quarter': 90,
+        }
+        days = days_map.get(normalized_tf)
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)) if days else None
+        if not days:
+            normalized_tf = 'all'
+
         # 1. User registration trends by role
-        users_by_role = db.session.query(
-            User.role, func.count(User.id)
-        ).group_by(User.role).all()
-        role_distribution = {role: count for role, count in users_by_role}
+        users_q = db.session.query(User.role, func.count(User.id))
+        if cutoff is not None:
+            users_q = users_q.filter(User.created_at >= cutoff)
+        role_distribution = {role: count for role, count in users_q.group_by(User.role).all()}
 
         # 2. Product category distribution
-        category_dist = db.session.query(
-            Category.name, func.count(Product.id)
-        ).join(Product, Category.id == Product.category_id).group_by(Category.name).all()
-        categories = [{'name': name, 'count': count} for name, count in category_dist]
+        cat_q = db.session.query(Category.name, func.count(Product.id)).join(
+            Product, Category.id == Product.category_id
+        )
+        if cutoff is not None:
+            cat_q = cat_q.filter(Product.created_at >= cutoff)
+        categories = [{'name': name, 'count': count} for name, count in cat_q.group_by(Category.name).all()]
 
         # 3. Product status distribution
-        product_status_dist = db.session.query(
-            Product.status, func.count(Product.id)
-        ).group_by(Product.status).all()
-        product_statuses = {status: count for status, count in product_status_dist}
+        prod_status_q = db.session.query(Product.status, func.count(Product.id))
+        if cutoff is not None:
+            prod_status_q = prod_status_q.filter(Product.created_at >= cutoff)
+        product_statuses = {status: count for status, count in prod_status_q.group_by(Product.status).all()}
 
         # 4. Order status distribution and revenue
-        order_status_dist = db.session.query(
+        order_q = db.session.query(
             Order.status, func.count(Order.id), func.coalesce(func.sum(Order.total_amount), 0.0)
-        ).group_by(Order.status).all()
+        )
+        if cutoff is not None:
+            order_q = order_q.filter(Order.created_at >= cutoff)
         order_metrics = [
             {'status': status, 'count': count, 'total_amount': float(amount)}
-            for status, count, amount in order_status_dist
+            for status, count, amount in order_q.group_by(Order.status).all()
         ]
 
         # 5. Artisan verification distribution
-        artisan_verification_dist = db.session.query(
-            ArtisanProfile.verification_status, func.count(ArtisanProfile.id)
-        ).group_by(ArtisanProfile.verification_status).all()
-        verification_metrics = {status: count for status, count in artisan_verification_dist}
+        ver_q = db.session.query(ArtisanProfile.verification_status, func.count(ArtisanProfile.id))
+        if cutoff is not None:
+            ver_q = ver_q.filter(ArtisanProfile.created_at >= cutoff)
+        verification_metrics = {
+            status: count for status, count in ver_q.group_by(ArtisanProfile.verification_status).all()
+        }
 
         # 6. Enquiry resolution rate
-        total_enquiries = BuyerEnquiry.query.count()
-        resolved_enquiries = BuyerEnquiry.query.filter(BuyerEnquiry.status.in_(['resolved', 'closed', 'replied'])).count()
+        enq_base = BuyerEnquiry.query
+        if cutoff is not None:
+            enq_base = enq_base.filter(BuyerEnquiry.created_at >= cutoff)
+        total_enquiries = enq_base.count()
+        resolved_enquiries = enq_base.filter(
+            BuyerEnquiry.status.in_(AdminService.RESOLVED_ENQUIRY_STATUSES)
+        ).count()
         resolution_rate = round((resolved_enquiries / total_enquiries * 100), 1) if total_enquiries > 0 else 100.0
 
         return {
+            'timeframe': normalized_tf,
             'role_distribution': role_distribution,
             'category_distribution': categories,
             'product_status_distribution': product_statuses,
@@ -783,8 +846,7 @@ class AdminService:
     @staticmethod
     def get_audit_logs(params: dict) -> dict:
         """Retrieves paginated audit logs with filtering by action type, entity, admin, and date."""
-        page = max(1, int(params.get('page', 1)))
-        per_page = min(100, max(1, int(params.get('per_page', 20))))
+        page, per_page = AdminService._parse_pagination(params, default_per_page=20, max_per_page=100)
         action_type = params.get('action_type')
         entity_type = params.get('target_entity_type')
         admin_id = params.get('admin_id')

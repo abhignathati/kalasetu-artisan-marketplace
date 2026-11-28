@@ -428,6 +428,100 @@ class Milestone14AdminTests(unittest.TestCase):
         self.assertIn('target_entity_type', first_log)
         self.assertIn('admin_name', first_log)
 
+    # =========================================================
+    # PART 10: Admin Stabilization Fixes (Pagination, Guest Search, Timeframe, Admin Protection)
+    # =========================================================
+    def test_21_invalid_pagination_parameters_handled_gracefully(self):
+        """Non-integer or negative page/per_page parameters do not raise 500 errors."""
+        endpoints = [
+            '/api/admin/users',
+            '/api/admin/artisans',
+            '/api/admin/products',
+            '/api/admin/orders',
+            '/api/admin/enquiries',
+            '/api/admin/audit-logs',
+        ]
+        for ep in endpoints:
+            res = self.client.get(f"{ep}?page=notanint&per_page=xyz", headers=self.admin_headers)
+            self.assertEqual(res.status_code, 200, f"Invalid pagination crashed {ep}")
+            data = res.get_json()
+            self.assertEqual(data.get('page'), 1)
+            self.assertEqual(data.get('per_page'), 20)
+
+    def test_22_guest_enquiry_preserved_in_search_and_counts(self):
+        """Guest enquiries (buyer_id=None) are preserved on search and real enquiry statuses are counted."""
+        guest_tag = f"GuestVisitor_{self.suffix}"
+        with self.app.app_context():
+            guest_enq = BuyerEnquiry(
+                buyer_id=None,
+                artisan_id=self.artisan_id,
+                product_id=self.product_id,
+                subject=f"Custom order {guest_tag}",
+                message="Interested in bulk gift order.",
+                buyer_name=guest_tag,
+                buyer_email=f"guest_{self.suffix}@example.com",
+                status="pending"
+            )
+            responded_enq = BuyerEnquiry(
+                buyer_id=self.buyer_id,
+                artisan_id=self.artisan_id,
+                product_id=self.product_id,
+                subject=f"Responded {self.suffix}",
+                message="Checking delivery timeline.",
+                buyer_name="Anita Sharma",
+                buyer_email=self.buyer_email,
+                status="responded"
+            )
+            db.session.add_all([guest_enq, responded_enq])
+            db.session.commit()
+
+        res_search = self.client.get(f'/api/admin/enquiries?search={guest_tag}', headers=self.admin_headers)
+        self.assertEqual(res_search.status_code, 200)
+        search_data = res_search.get_json()
+        self.assertGreaterEqual(search_data['total'], 1)
+        self.assertTrue(any(guest_tag in (e.get('buyer_name') or '') for e in search_data['enquiries']))
+
+        res_pending = self.client.get('/api/admin/enquiries?status=pending', headers=self.admin_headers)
+        self.assertEqual(res_pending.status_code, 200)
+        self.assertGreaterEqual(res_pending.get_json()['total'], 1)
+
+        res_dash = self.client.get('/api/admin/dashboard', headers=self.admin_headers)
+        self.assertEqual(res_dash.status_code, 200)
+        enq_stats = res_dash.get_json()['stats']['enquiries']
+        self.assertGreaterEqual(enq_stats['open'], 1)
+        self.assertGreaterEqual(enq_stats['resolved'], 1)
+
+    def test_23_analytics_timeframe_filtering(self):
+        """Analytics endpoint respects 7d/30d/90d/all timeframe query parameters."""
+        for tf in ('all', '7d', '30d', '90d'):
+            res = self.client.get(f'/api/admin/analytics?timeframe={tf}', headers=self.admin_headers)
+            self.assertEqual(res.status_code, 200)
+            an = res.get_json()['analytics']
+            self.assertEqual(an.get('timeframe'), tf)
+            self.assertIn('enquiry_stats', an)
+
+    def test_24_prevent_other_admin_deactivation(self):
+        """An administrator cannot deactivate another administrator account via user moderation."""
+        with self.app.app_context():
+            other_admin = User(
+                email=f"admin_peer_{self.suffix}@platform.gov",
+                full_name="Peer Admin Officer",
+                role="admin",
+                preferred_language="en",
+                is_active=True
+            )
+            other_admin.set_password("PeerAdmin2026!")
+            db.session.add(other_admin)
+            db.session.commit()
+            other_admin_id = str(other_admin.id)
+
+        res = self.client.patch(f'/api/admin/users/{other_admin_id}/status', headers=self.admin_headers, json={
+            "is_active": False,
+            "notes": "Unauthorized peer deactivation test"
+        })
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Administrator accounts cannot be deactivated", res.get_json().get('message', ''))
+
 
 if __name__ == '__main__':
     unittest.main()

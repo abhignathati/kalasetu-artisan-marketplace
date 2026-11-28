@@ -45,7 +45,7 @@ export const AdminAuditLogsPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load audit logs.');
+      setError(err?.message || err?.data?.message || 'Failed to load audit logs.');
     } finally {
       setLoading(false);
     }
@@ -79,7 +79,7 @@ export const AdminAuditLogsPage = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-amber-100/60 shadow-xs text-xs">
+      <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-3 bg-white p-4 rounded-xl border border-amber-100/60 shadow-xs text-xs">
         <span className="font-semibold text-gray-600 flex items-center space-x-1">
           <Filter className="w-3.5 h-3.5" />
           <span>Action Filter:</span>
@@ -107,6 +107,32 @@ export const AdminAuditLogsPage = () => {
               }`}
             >
               {act.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="font-semibold text-gray-600 sm:ml-2">Entity:</span>
+        <div className="flex items-center space-x-1 bg-gray-50 p-1 rounded-lg border border-gray-200 flex-wrap">
+          {[
+            { val: 'all', label: 'All' },
+            { val: 'user', label: 'User' },
+            { val: 'artisan', label: 'Artisan' },
+            { val: 'product', label: 'Product' },
+            { val: 'order', label: 'Order' },
+          ].map((ent) => (
+            <button
+              key={ent.val}
+              onClick={() => {
+                setEntityFilter(ent.val);
+                setPage(1);
+              }}
+              className={`px-2.5 py-1 rounded font-medium ${
+                entityFilter === ent.val
+                  ? 'bg-[#C85A32] text-white shadow-xs'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {ent.label}
             </button>
           ))}
         </div>

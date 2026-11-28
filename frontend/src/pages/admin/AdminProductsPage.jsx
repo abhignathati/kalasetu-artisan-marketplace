@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ShoppingBag,
   Search,
@@ -19,6 +20,8 @@ import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminProductsPage = () => {
   const { t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status') || 'all';
 
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
@@ -30,7 +33,7 @@ export const AdminProductsPage = () => {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
 
   // Modals
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -39,6 +42,14 @@ export const AdminProductsPage = () => {
   const [modStatus, setModStatus] = useState('approved');
   const [modNotes, setModNotes] = useState('');
   const [actionInProgress, setActionInProgress] = useState(false);
+
+  useEffect(() => {
+    const paramVal = searchParams.get('status') || 'all';
+    if (paramVal !== statusFilter) {
+      setStatusFilter(paramVal);
+      setPage(1);
+    }
+  }, [searchParams]);
 
   const fetchProducts = async () => {
     try {
@@ -55,7 +66,7 @@ export const AdminProductsPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load products.');
+      setError(err?.message || err?.data?.message || 'Failed to load products.');
     } finally {
       setLoading(false);
     }
@@ -77,7 +88,7 @@ export const AdminProductsPage = () => {
       const res = await getAdminProductDetails(productId);
       setSelectedProduct(res.product);
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to load product details.');
+      setError(err?.message || err?.data?.message || 'Failed to load product details.');
     } finally {
       setDetailsLoading(false);
     }
@@ -92,7 +103,8 @@ export const AdminProductsPage = () => {
       setModNotes('');
       fetchProducts();
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to moderate product.');
+      setError(err?.message || err?.data?.message || 'Failed to moderate product.');
+      setModModalProduct(null);
     } finally {
       setActionInProgress(false);
     }
@@ -161,6 +173,11 @@ export const AdminProductsPage = () => {
               onClick={() => {
                 setStatusFilter(st.val);
                 setPage(1);
+                if (st.val === 'all') {
+                  setSearchParams({});
+                } else {
+                  setSearchParams({ status: st.val });
+                }
               }}
               className={`px-2.5 py-1 rounded font-medium ${
                 statusFilter === st.val

@@ -52,7 +52,7 @@ export const AdminOrdersPage = () => {
       setTotal(res.total || 0);
       setPages(res.pages || 1);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load platform orders.');
+      setError(err?.message || err?.data?.message || 'Failed to load platform orders.');
     } finally {
       setLoading(false);
     }
@@ -74,7 +74,7 @@ export const AdminOrdersPage = () => {
       const res = await getAdminOrderDetails(orderId);
       setSelectedOrder(res.order);
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to load order details.');
+      setError(err?.message || err?.data?.message || 'Failed to load order details.');
     } finally {
       setDetailsLoading(false);
     }
@@ -89,7 +89,8 @@ export const AdminOrdersPage = () => {
       setAdminNotes('');
       fetchOrders();
     } catch (err) {
-      alert(err?.response?.data?.message || 'Failed to update order status.');
+      setError(err?.message || err?.data?.message || 'Failed to update order status.');
+      setEditStatusOrder(null);
     } finally {
       setActionInProgress(false);
     }
@@ -327,11 +328,23 @@ export const AdminOrdersPage = () => {
               </div>
 
               {/* Shipping Address */}
-              <div className="p-3 bg-gray-50 rounded-lg">
+              <div className="p-3 bg-gray-50 rounded-lg space-y-0.5">
                 <span className="font-bold text-gray-800 block mb-1">Shipping Destination</span>
+                {(selectedOrder.shipping_address?.full_name || selectedOrder.shipping_address?.phone) && (
+                  <p className="text-gray-700 font-medium">
+                    {selectedOrder.shipping_address?.full_name || ''}{' '}
+                    {selectedOrder.shipping_address?.phone ? `(${selectedOrder.shipping_address.phone})` : ''}
+                  </p>
+                )}
                 <p className="text-gray-600">
-                  {selectedOrder.shipping_address?.street || ''} {selectedOrder.shipping_address?.city || ''}{' '}
-                  {selectedOrder.shipping_address?.state || ''} {selectedOrder.shipping_address?.pincode || ''}
+                  {[
+                    selectedOrder.shipping_address?.street,
+                    selectedOrder.shipping_address?.city,
+                    selectedOrder.shipping_address?.state,
+                    selectedOrder.shipping_address?.postal_code || selectedOrder.shipping_address?.pincode,
+                  ]
+                    .filter(Boolean)
+                    .join(', ') || 'No shipping address recorded'}
                 </p>
               </div>
 

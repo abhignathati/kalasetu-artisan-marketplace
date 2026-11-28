@@ -36,7 +36,7 @@ export const AdminDashboardPage = () => {
       setStats(statsRes.stats);
       setActivity(actRes.activity);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load dashboard metrics.');
+      setError(err?.message || err?.data?.message || 'Failed to load dashboard metrics.');
     } finally {
       setLoading(false);
       setRefreshing(false);
